@@ -1,42 +1,86 @@
 
-name: Build
+name: Build GLES-Mod
 
 on:
   push:
   pull_request:
   workflow_dispatch:
 
+permissions:
+  contents: read
+
 jobs:
-  build:
+  build-mod:
+    name: Build Minecraft Mod
     runs-on: ubuntu-latest
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-          fetch-tags: true
 
-      - name: Setup JDK 21
+      - name: Set up Java 21
         uses: actions/setup-java@v4
         with:
+          distribution: temurin
           java-version: '21'
-          distribution: 'temurin'
 
-      - name: Setup Gradle
+      - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
 
-      - name: Make Gradle wrapper executable
-        run: chmod +x ./gradlew
+      - name: Build JAR
+        run: |
+          chmod +x ./gradlew
+          ./gradlew build --no-configuration-cache
 
-      - name: Build with Gradle
-        run: ./gradlew build
-
-      - name: Upload build artifacts
+      - name: Upload JAR
         uses: actions/upload-artifact@v4
         with:
-          name: GLES-Mod-build
+          name: GLES-Mod-JAR
           path: '**/build/libs/*.jar'
+          if-no-files-found: error
+          retention-days: 14
+
+  build-android-plugin:
+    name: Build FCL Android Plugin
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: |
+            platform-tools
+            platforms;android-34
+            build-tools;34.0.0
+            cmake;3.22.1
+            ndk;27.2.12479018
+
+      - name: Configure Android environment
+        shell: pwsh
+        run: |
+          "ANDROID_SDK_ROOT=$env:ANDROID_HOME" >> $env:GITHUB_ENV
+          "ANDROID_HOME=$env:ANDROID_HOME" >> $env:GITHUB_ENV
+          "JAVA_HOME=$env:JAVA_HOME" >> $env:GITHUB_ENV
+
+      - name: Build renderer plugin APK
+        shell: pwsh
+        run: |
+          .\fcl-plugin\build-plugin.ps1
+
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: GLES-Mod-Renderer-APK
+          path: build/plugin/glesmod-renderer-plugin.apk
           if-no-files-found: error
           retention-days: 14
           
